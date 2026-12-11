@@ -1,0 +1,22 @@
+{
+  "name": "vitepress-extension",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "VitePress 扩展项目：pnpm workspace 根目录（TypeScript）",
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=20.19.0",
+    "pnpm": ">=10"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @vitepress-extension/docs dev",
+    "build": "pnpm --filter @vitepress-extension/docs build",
+    "preview": "pnpm --filter @vitepress-extension/docs preview",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
+  }
+}
