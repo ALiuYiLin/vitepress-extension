@@ -1,0 +1,83 @@
+# 部署文档站到 GitHub Pages
+#
+# 首次使用前需在仓库 Settings → Pages → Build and deployment → Source
+# 选择 “GitHub Actions”。
+#
+# 项目站点地址是 https://<owner>.github.io/<repo>/，因此构建时把 DOCS_BASE
+# 设为 /<repo>/，否则静态资源会 404（对应 docs/.vitepress/config.mts 里的 base）。
+name: Deploy docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'packages/**'
+      - 'pnpm-workspace.yaml'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'tsconfig.json'
+      - '.github/workflows/deploy-docs.yml'
+  workflow_dispatch:
+
+# 只允许一个部署并发；正在部署时不打断（Pages 部署中途取消会留下不完整产物）
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    name: Build docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 根脚本先 build:packages（文档站依赖三个包的 dist），再 docs:build
+      - name: Build docs
+        run: pnpm build
+        env:
+          # 项目站点部署在 /<repo>/ 子路径下
+          DOCS_BASE: /${{ github.event.repository.name }}/
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

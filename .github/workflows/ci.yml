@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+# PR 检查只读仓库
+permissions:
+  contents: read
+
+# 同一个 PR 有新提交时取消上一次检查
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # 这个名字就是 ruleset 里要选的 required check：test
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # pnpm 版本取 package.json 的 packageManager（pnpm@11.22.0）
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 根 tsconfig + 三个扩展包 + 文档站点
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # `build` = build:packages（tsc 出 dist）+ docs:build（VitePress）
+      - name: Build
+        run: pnpm build
+
+      # 发布产物自检：dist / README / style.css 必须真的在 tarball 里
+      - name: Check publishable tarballs
+        run: pnpm -r --filter "./packages/*" exec npm pack --dry-run --json > /dev/null

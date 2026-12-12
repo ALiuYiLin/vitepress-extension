@@ -5,13 +5,22 @@ import { demoPlugin } from '@vitepress-extension/demo'
 import { markmapPlugin } from '@vitepress-extension/markmap'
 import { mermaidPlugin } from '@vitepress-extension/mermaid'
 
+// GitHub Pages 项目站点部署在 /<repo>/ 子路径下（deploy-docs.yml 传 DOCS_BASE）；
+// 本地开发与普通静态托管保持根路径。
+const base = process.env.DOCS_BASE || '/'
+const withBase = (path: string) =>
+  base === '/' ? path : `${base.replace(/\/+$/, '')}${path}`
+
 export default defineConfig({
   lang: 'zh-CN',
   title: 'VitePress Extension',
   description: '一个 VitePress 扩展项目的文档站点，使用 TypeScript 配置。',
+  base,
   cleanUrls: true,
   lastUpdated: true,
-  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }]],
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: withBase('/logo.svg') }]
+  ],
 
   markdown: {
     lineNumbers: true,

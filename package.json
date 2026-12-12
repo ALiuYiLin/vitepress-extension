@@ -19,9 +19,14 @@
     "docs:typecheck": "pnpm --filter @vitepress-extension/docs typecheck",
     "build:packages": "pnpm -r --filter \"./packages/*\" run build",
     "dev:packages": "pnpm -r --parallel --filter \"./packages/*\" run dev",
+    "changeset": "changeset",
+    "changeset:status": "changeset status --verbose",
+    "changeset:version": "changeset version",
+    "changeset:publish": "pnpm build:packages && changeset publish",
     "typecheck": "pnpm -r typecheck"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "@types/node": "^24.19.5",
     "typescript": "^5.9.3"
   }

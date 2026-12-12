@@ -1,0 +1,185 @@
+# 自动发布：changesets v3 + npm Trusted Publishing（OIDC，无 NPM_TOKEN）
+#
+# push 到 main 后按仓库状态分流：
+#   1. 有 pending changeset          → select-mode=version
+#        → version job 开 / 更新 Version Packages PR（只改版本号 / CHANGELOG /
+#          删除已消费的 changeset，不构建、不发布）
+#   2. 没有 changeset，版本未发布     → select-mode=publish
+#        → pack job 类型检查 + 构建 packages/* + 打包 tarball
+#        → publish job 用 OIDC 发布到 npm（latest）+ git tag / GitHub Release
+#   3. 没有 changeset，版本已发布     → select-mode=none，各 job 全部跳过
+#
+# 拆分 job 的原因：只有真正执行发布的 publish job 才拿 `id-token: write`，
+# 其余 job 保持最小权限。
+#
+# 认证前提（npm 端，一次性配置）：
+#   包的 Settings → Trusted Publisher 里填：
+#     - GitHub 仓库：<owner>/<repo>
+#     - Workflow 文件名：release.yml   ← 必须与这个文件同名
+#   如果 Trusted Publisher 里指定了 Environment，需要给 publish job 加
+#   `environment: <名字>`。
+#
+# 首次发布注意：npm 的 OIDC 无法创建「还不存在」的包名，三个包必须先手工发一次
+# 0.1.0（`npm publish`），再配置 Trusted Publisher，之后由本工作流接管。
+#
+# 文档站部署是独立工作流（deploy-docs.yml），与本流程互不影响。
+name: Release
+
+on:
+  push:
+    branches: [main]
+  # 手动触发用于补发 / 重跑：Actions → Release → Run workflow
+  workflow_dispatch:
+
+# 默认不给任何权限，各 job 按需声明
+permissions: {}
+
+# 同一分支串行执行，避免两次发布同时改版本号 / 发同一个版本
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # 1. 判断这次该做什么：version / publish / none
+  select-mode:
+    name: Select mode
+    # 只允许从 main 发布（手动触发选错分支时直接跳过）
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # actions/checkout
+    outputs:
+      mode: ${{ steps.select-mode.outputs.mode }}
+      publish-plan-artifact-id: ${{ steps.select-mode.outputs.publish-plan-artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Select mode
+        id: select-mode
+        uses: changesets/action/select-mode@v2
+
+  # 2. 有 changeset：升版本 + 开 / 更新 Version Packages PR（不发布）
+  version:
+    name: Version packages
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # 提交版本改动
+      pull-requests: write # 创建 / 更新 PR
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Version packages
+        id: version
+        uses: changesets/action/version@v2
+
+  # 3. 有未发布版本：类型检查 + 构建 + 打包 tarball（只读权限，不能发布）
+  pack:
+    name: Pack packages
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 发布门禁：类型检查必须通过
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # dist/ 不进仓库，发布的是构建产物
+      - name: Build packages
+        run: pnpm build:packages
+
+      - name: Pack
+        id: pack
+        uses: changesets/action/pack@v2
+        with:
+          publish-plan-artifact-id: ${{ needs.select-mode.outputs.publish-plan-artifact-id }}
+
+  # 4. 发布 tarball 到 npm，并推送 git tag / 创建 GitHub Release
+  #    只有这个 job 需要 id-token: write（Trusted Publishing / OIDC）
+  publish:
+    name: Publish to npm
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # 推 git tag / 创建 GitHub Release
+      id-token: write # npm Trusted Publishing
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # Trusted Publishing 不要设置 registry-url / NODE_AUTH_TOKEN：
+      # setup-node 会写 .npmrc 的 _authToken 占位符，OIDC 下没有 token 可用
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Publish
+        uses: changesets/action/publish@v2
+        with:
+          pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
