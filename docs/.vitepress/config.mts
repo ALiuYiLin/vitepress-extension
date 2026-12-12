@@ -17,7 +17,11 @@ export default defineConfig({
     lineNumbers: true,
     config(md) {
       // :::demo —— 读取 examples/ 下的示例组件，渲染示例 + 源码
-      md.use(demoPlugin, { examplesDir: 'examples', extension: '.vue' })
+      md.use(demoPlugin, {
+        // 用绝对路径，避免 `vitepress build docs` 这类从仓库根目录执行的命令解析错目录
+        examplesDir: fileURLToPath(new URL('../examples', import.meta.url)),
+        extension: '.vue'
+      })
       // :::mermaid —— Mermaid 图表
       md.use(mermaidPlugin)
       // :::markmap —— Markmap 思维导图

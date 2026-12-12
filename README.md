@@ -49,12 +49,19 @@ vitepress-extension/
 | 命令                 | 说明                                                |
 | -------------------- | --------------------------------------------------- |
 | `pnpm install`       | 安装所有 workspace 依赖                             |
-| `pnpm dev`           | 先构建扩展包，再启动文档开发服务器（<http://localhost:5173>） |
+| `pnpm dev`           | 先构建扩展包，再启动文档开发服务器（`pnpm docs:dev`） |
 | `pnpm build`         | 先构建扩展包，再构建静态站点到 `docs/.vitepress/dist` |
+| `pnpm preview`       | 本地预览构建产物（`pnpm docs:preview`）              |
+| `pnpm docs:dev`      | 只启动文档开发服务器（<http://localhost:5173>），不重新构建包 |
+| `pnpm docs:build`    | 只构建文档站点（需先 `pnpm build:packages`）          |
+| `pnpm docs:preview`  | 只预览文档构建产物                                   |
+| `pnpm docs:typecheck`| 只对文档站点做类型检查                               |
 | `pnpm build:packages`| 只构建 `packages/*`（tsc → `dist`）                 |
-| `pnpm build:docs`    | 只构建文档站点（需先构建包）                        |
-| `pnpm preview`       | 本地预览构建产物                                    |
-| `pnpm typecheck`     | 递归执行各 workspace 包的类型检查                    |
+| `pnpm dev:packages`  | 监听 `packages/*` 源码，`tsc --watch` 输出到 `dist`  |
+| `pnpm typecheck`     | 递归执行所有 workspace 包的类型检查                  |
+
+端口被占用时直接追加参数即可：`pnpm docs:dev --port 5174`、`pnpm docs:preview --port 4826`
+（注意 VitePress 的 `preview` 不会自动换端口，冲突时会直接报 `EADDRINUSE`）。
 
 ## 包的形态
 
