@@ -88,8 +88,8 @@ push/merge 到 main
 | 位置 | 设置 |
 | --- | --- |
 | npm 包设置 → Trusted Publisher | GitHub 仓库 `<owner>/<repo>` + Workflow 文件名 `release.yml`（必须与文件名一致；若指定了 Environment，需给 publish job 加 `environment`） |
-| GitHub → Settings → Actions → General | 勾选 “Allow GitHub Actions to create and approve pull requests”（version job 要开 PR） |
-| GitHub → Settings → Pages | Source 选 “GitHub Actions”（`deploy-docs.yml` 用，可选） |
+| GitHub → Settings → Actions → General | 勾选 “Allow GitHub Actions to create and approve pull requests”（version job 要开 PR）。开不了的话，把带 `repo` 权限的 PAT 存成 `CHANGESETS_TOKEN`，工作流会自动优先使用它 |
+| GitHub → Settings → Pages | Source 选 “GitHub Actions”（`deploy-docs.yml` 用，可选）。也可把 PAT 存成 `PAGES_TOKEN`，工作流会自动带 `enablement` 让 action 自建站点 |
 
 三个包 `@vitepress-extension/{demo,mermaid,markmap}` 已在 npm 上以 `0.1.0` 发布并配置好 Trusted Publisher，
 所以 CI 可以直接发新版本。
@@ -114,9 +114,18 @@ git add -A && git commit -m "feat: xxx"
 
 | 文件 | 触发 | 作用 |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | PR / 手动 | `pnpm typecheck` + `pnpm build` + `npm pack --dry-run` 产物自检，job 名 `test` 可设为 required check |
+| `.github/workflows/ci.yml` | PR / 手动 | `build:packages` → `typecheck` → `docs:build` → `npm pack --dry-run` 产物自检，job 名 `test` 可设为 required check |
 | `.github/workflows/release.yml` | push main / 手动 | 版本 PR → 打包 → OIDC 发布 |
 | `.github/workflows/deploy-docs.yml` | push main（`docs/**` 等）/ 手动 | 构建文档站并部署到 GitHub Pages（`DOCS_BASE=/<repo>/`） |
+
+### 故障排查
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `test` 报 `Cannot find module '@vitepress-extension/*/runtime'` | 类型检查跑在构建之前；docs 解析的是 `packages/*/dist` 里的 d.ts，干净 runner 上还没有 dist | 工作流已固定为「先 `build:packages` 再 `typecheck`」。本地复现：删掉 `packages/*/dist` 后直接 `pnpm typecheck` 一定会挂 |
+| Release 的 `Version packages` 没有产出 PR | 仓库关了 “Allow GitHub Actions to create and approve pull requests”（日志：`GitHub Actions is not permitted to create or approve pull requests`），或 token 被降权（`Resource not accessible by integration`） | 开仓库开关，或配置 `CHANGESETS_TOKEN`（PAT，`repo` 权限） |
+| `Build docs` 报 `Get Pages site failed ... Not Found` | 仓库没有启用 Pages 站点 | Settings → Pages → Source 选 “GitHub Actions”，或配置 `PAGES_TOKEN`（PAT）让 `configure-pages` 用 `enablement` 自建 |
+| `configure-pages` 报 enablement 需要非 GITHUB_TOKEN | `enablement` 官方要求 PAT / App token，默认 GITHUB_TOKEN 不满足 | 用 `PAGES_TOKEN`，或直接手动开 Pages |
 
 ## 包的形态
 

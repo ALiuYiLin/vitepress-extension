@@ -105,6 +105,11 @@ jobs:
       - name: Version packages
         id: version
         uses: changesets/action/version@v2
+        with:
+          # 默认用 GITHUB_TOKEN，需要仓库开启 “Allow GitHub Actions to create
+          # and approve pull requests”；若无法开启，可把 PAT 存成 CHANGESETS_TOKEN
+          # （需要 repo 权限），这里会自动优先使用它。
+          github-token: ${{ secrets.CHANGESETS_TOKEN || github.token }}
 
   # 3. 有未发布版本：类型检查 + 构建 + 打包 tarball（只读权限，不能发布）
   pack:
@@ -135,13 +140,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # dist/ 不进仓库，发布的是构建产物；docs 的类型检查也读包里的 dist d.ts，
+      # 所以必须先构建再 typecheck。
+      - name: Build packages
+        run: pnpm build:packages
+
       # 发布门禁：类型检查必须通过
       - name: Typecheck
         run: pnpm typecheck
-
-      # dist/ 不进仓库，发布的是构建产物
-      - name: Build packages
-        run: pnpm build:packages
 
       - name: Pack
         id: pack
@@ -183,3 +189,5 @@ jobs:
         uses: changesets/action/publish@v2
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
+          # 与 version job 一致：推 tag / 建 Release 用的 token 可被 CHANGESETS_TOKEN 覆盖
+          github-token: ${{ secrets.CHANGESETS_TOKEN || github.token }}

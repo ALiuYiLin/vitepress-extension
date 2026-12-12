@@ -63,6 +63,12 @@ jobs:
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
+        with:
+          # 默认只会读取已有的 Pages 站点；仓库没启用 Pages 时会 404。
+          # 如果不想手动去 Settings → Pages 开，可把带 `repo` 权限的 PAT 存成
+          # PAGES_TOKEN，这里会自动带上 enablement 让 action 自建站点。
+          token: ${{ secrets.PAGES_TOKEN || github.token }}
+          enablement: ${{ secrets.PAGES_TOKEN != '' }}
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

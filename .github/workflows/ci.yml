@@ -39,14 +39,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # 根 tsconfig + 三个扩展包 + 文档站点
+      # docs 的类型检查解析的是 packages/*/dist 里的 d.ts（exports.types），
+      # dist 是构建产物、不在仓库里，所以必须先构建扩展包再 typecheck。
+      - name: Build packages
+        run: pnpm build:packages
+
       - name: Typecheck
         run: pnpm typecheck
 
-      # `build` = build:packages（tsc 出 dist）+ docs:build（VitePress）
-      - name: Build
-        run: pnpm build
+      # packages 的 dist 已就绪，这里只构建文档站
+      - name: Build docs
+        run: pnpm docs:build
 
-      # 发布产物自检：dist / README / style.css 必须真的在 tarball 里
+      # 发布产物自检：dist / README / LICENSE / style.css 必须真的在 tarball 里
       - name: Check publishable tarballs
         run: pnpm -r --filter "./packages/*" exec npm pack --dry-run --json > /dev/null
