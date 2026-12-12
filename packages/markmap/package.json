@@ -4,6 +4,9 @@
   "description": "VitePress 的 :::markmap 思维导图块：可缩放、可折叠、跟随明暗主题",
   "type": "module",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "vitepress",
     "markdown-it",

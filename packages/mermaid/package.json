@@ -4,6 +4,9 @@
   "description": "VitePress 的 :::mermaid 图表块：可缩放、可全屏、跟随明暗主题",
   "type": "module",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "vitepress",
     "markdown-it",

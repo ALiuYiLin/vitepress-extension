@@ -4,6 +4,9 @@
   "description": "VitePress 的 :::demo 示例块：渲染示例组件 + 可折叠源码 + 复制按钮",
   "type": "module",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "vitepress",
     "markdown-it",
