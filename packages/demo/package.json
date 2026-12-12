@@ -1,6 +1,6 @@
 {
   "name": "@vitepress-extension/demo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "VitePress 的 :::demo 示例块：渲染示例组件 + 可折叠源码 + 复制按钮",
   "type": "module",
   "license": "MIT",
