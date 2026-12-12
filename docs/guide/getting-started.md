@@ -17,7 +17,7 @@ pnpm install
 pnpm dev
 ```
 
-默认地址为 `http://localhost:5173`，修改 Markdown 或主题文件都会触发热更新。
+它会先执行 `pnpm build:packages` 编译 `packages/*`，再启动文档站点，默认地址为 `http://localhost:5173`，修改 Markdown、主题或扩展包源码都需要重新构建包（或直接用 `pnpm -r --filter "./packages/*" dev` 开 watch）。
 
 ## 编写内容
 

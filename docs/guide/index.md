@@ -12,7 +12,15 @@
 | `docs/`                     | VitePress 站点（Markdown + 主题）        |
 | `docs/.vitepress/config.mts` | 站点与主题配置                          |
 | `docs/.vitepress/theme/`    | 自定义主题入口与样式                     |
-| `packages/`                 | 可发布的扩展包（按需新增）               |
+| `packages/`                 | 可发布的扩展包                           |
+
+## 扩展包
+
+| 包 | 说明 |
+| --- | --- |
+| `@vitepress-extension/demo` | `:::demo` 示例块，见 [Demo 示例块](/plugins/demo) |
+| `@vitepress-extension/mermaid` | `:::mermaid` 图表，见 [Mermaid 图表](/plugins/mermaid) |
+| `@vitepress-extension/markmap` | `:::markmap` 思维导图，见 [Markmap 思维导图](/plugins/markmap) |
 
 ## 常用命令
 

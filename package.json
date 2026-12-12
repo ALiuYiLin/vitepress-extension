@@ -10,8 +10,10 @@
     "pnpm": ">=10"
   },
   "scripts": {
-    "dev": "pnpm --filter @vitepress-extension/docs dev",
-    "build": "pnpm --filter @vitepress-extension/docs build",
+    "build:packages": "pnpm -r --filter \"./packages/*\" run build",
+    "build:docs": "pnpm --filter @vitepress-extension/docs build",
+    "build": "pnpm build:packages && pnpm build:docs",
+    "dev": "pnpm build:packages && pnpm --filter @vitepress-extension/docs dev",
     "preview": "pnpm --filter @vitepress-extension/docs preview",
     "typecheck": "pnpm -r typecheck"
   },

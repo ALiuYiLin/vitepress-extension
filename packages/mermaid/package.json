@@ -1,0 +1,50 @@
+{
+  "name": "@vitepress-extension/mermaid",
+  "version": "0.1.0",
+  "description": "VitePress 的 :::mermaid 图表块：可缩放、可全屏、跟随明暗主题",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "vitepress",
+    "markdown-it",
+    "mermaid",
+    "diagram",
+    "vue"
+  ],
+  "files": [
+    "dist",
+    "src/runtime/style.css",
+    "README.md"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/build/index.d.ts",
+      "default": "./dist/build/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime/index.d.ts",
+      "default": "./dist/runtime/index.js"
+    },
+    "./style.css": "./src/runtime/style.css",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "mermaid": "^11.17.2"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3",
+    "vue": "^3.5.47"
+  }
+}

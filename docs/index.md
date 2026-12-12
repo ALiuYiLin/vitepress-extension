@@ -13,8 +13,8 @@ hero:
       text: 快速开始
       link: /guide/getting-started
     - theme: alt
-      text: 查看指南
-      link: /guide/
+      text: 插件文档
+      link: /plugins/
 
 features:
   - icon: 📦
@@ -22,7 +22,10 @@ features:
     details: 根目录统一管理依赖与脚本，packages/* 承载可复用的扩展包。
   - icon: 🛠️
     title: TypeScript 全链路
-    details: 根目录共享 tsconfig，VitePress 配置与主题均使用 TS 编写并提供类型检查。
+    details: 根目录共享 tsconfig，VitePress 配置、主题与扩展包均使用 TS 并做类型检查。
+  - icon: 🧩
+    title: 三个 Markdown 插件
+    details: :::demo 示例块、:::mermaid 图表、:::markmap 思维导图，全部适配 VitePress + Vue。
   - icon: 📝
     title: 文档即站点
     details: docs 目录即 VitePress 站点，Markdown 内容与自定义主题放在一起维护。

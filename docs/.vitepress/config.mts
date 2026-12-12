@@ -1,6 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
+import { demoPlugin } from '@vitepress-extension/demo'
+import { markmapPlugin } from '@vitepress-extension/markmap'
+import { mermaidPlugin } from '@vitepress-extension/mermaid'
+
 export default defineConfig({
   lang: 'zh-CN',
   title: 'VitePress Extension',
@@ -10,7 +14,15 @@ export default defineConfig({
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }]],
 
   markdown: {
-    lineNumbers: true
+    lineNumbers: true,
+    config(md) {
+      // :::demo —— 读取 examples/ 下的示例组件，渲染示例 + 源码
+      md.use(demoPlugin, { examplesDir: 'examples', extension: '.vue' })
+      // :::mermaid —— Mermaid 图表
+      md.use(mermaidPlugin)
+      // :::markmap —— Markmap 思维导图
+      md.use(markmapPlugin)
+    }
   },
 
   // 与 docs/tsconfig.json 中的 paths 保持一致，便于在 Markdown / 主题代码里使用 @theme 别名。
@@ -27,6 +39,7 @@ export default defineConfig({
 
     nav: [
       { text: '指南', link: '/guide/', activeMatch: '/guide/' },
+      { text: '插件', link: '/plugins/', activeMatch: '/plugins/' },
       { text: '包列表', link: '/packages' }
     ],
 
@@ -38,6 +51,17 @@ export default defineConfig({
             { text: '介绍', link: '/guide/' },
             { text: '快速开始', link: '/guide/getting-started' },
             { text: '配置', link: '/guide/configuration' }
+          ]
+        }
+      ],
+      '/plugins/': [
+        {
+          text: '插件',
+          items: [
+            { text: '总览', link: '/plugins/' },
+            { text: 'Demo 示例块', link: '/plugins/demo' },
+            { text: 'Mermaid 图表', link: '/plugins/mermaid' },
+            { text: 'Markmap 思维导图', link: '/plugins/markmap' }
           ]
         }
       ]
