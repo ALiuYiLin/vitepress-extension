@@ -7,6 +7,16 @@
   "publishConfig": {
     "access": "public"
   },
+  "author": "ALiuYiLin <scliuyilin@163.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ALiuYiLin/vitepress-extension.git",
+    "directory": "packages/mermaid"
+  },
+  "bugs": {
+    "url": "https://github.com/ALiuYiLin/vitepress-extension/issues"
+  },
+  "homepage": "https://github.com/ALiuYiLin/vitepress-extension/tree/main/packages/mermaid#readme",
   "keywords": [
     "vitepress",
     "markdown-it",
