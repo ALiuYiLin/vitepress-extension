@@ -297,13 +297,13 @@ export const Demo = defineComponent({
   }
 })
 
-export interface DemoPluginOptions {
+export interface DemoRegistrationOptions {
   /** 注册的组件名，必须与 `demoPlugin` 的 `componentName` 一致；默认 `Demo`。 */
   componentName?: string
 }
 
 /** 便捷 Vue 插件：`app.use(createDemoPlugin())`。 */
-export function createDemoPlugin(options: DemoPluginOptions = {}): Plugin {
+export function createDemoPlugin(options: DemoRegistrationOptions = {}): Plugin {
   return {
     install(app) {
       app.component(options.componentName ?? 'Demo', Demo)
