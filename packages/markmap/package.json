@@ -51,6 +51,7 @@
   },
   "dependencies": {
     "@markmap/parse": "^1.1.2",
+    "@markmap/render": "^1.1.2",
     "@markmap/toolbar": "^1.1.2",
     "@markmap/view": "^1.1.2"
   },

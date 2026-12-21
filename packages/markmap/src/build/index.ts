@@ -82,11 +82,16 @@ export function markmapPlugin(
       if (silent) return true
 
       const lines: string[] = []
+      // 只去掉容器自身的公共缩进，保留列表项之间的相对缩进，
+      // 否则嵌套列表会被拍平成同级节点（例如 `- A\n  - B`）。
+      const indent = current.tShift[startLine] ?? 0
       let nextLine = startLine + 1
       let closed = false
 
       for (; nextLine < endLine; nextLine++) {
-        const lineStart = current.bMarks[nextLine] + current.tShift[nextLine]
+        const lineStart =
+          current.bMarks[nextLine] +
+          Math.min(current.tShift[nextLine] ?? 0, indent)
         const lineEnd = current.eMarks[nextLine]
         const raw = current.src.slice(lineStart, lineEnd)
 
