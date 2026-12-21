@@ -2,18 +2,79 @@ import {
   computed,
   defineComponent,
   h,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
+  Teleport,
   watch,
   type Plugin,
+  type PropType,
   type VNodeChild
 } from 'vue'
 
-import type { Markmap as MarkmapInstance } from '@markmap/view'
+import type { Markmap as MarkmapInstance, ViewOptions } from '@markmap/view'
 import type { Toolbar } from '@markmap/toolbar'
 
 type ColorScheme = 'light' | 'dark'
+
+/** 节点样式主题，与 markmap 内置主题一一对应。 */
+export type MarkmapThemeName = 'classic' | 'cards' | 'minimal'
+/** 节点排布形状，与 markmap 内置布局一一对应。 */
+export type MarkmapLayoutName = 'tree' | 'two-sided' | 'org-chart'
+
+interface RenderPresets {
+  themes: Record<MarkmapThemeName, NonNullable<ViewOptions['theme']>>
+  layouts: Record<MarkmapLayoutName, NonNullable<ViewOptions['layout']>>
+}
+
+const THEME_OPTIONS: readonly {
+  value: MarkmapThemeName
+  label: string
+  title: string
+}[] = [
+  {
+    value: 'classic',
+    label: 'Classic',
+    title: 'Classic 主题：下划线节点与彩色曲线'
+  },
+  {
+    value: 'cards',
+    label: 'Cards',
+    title: 'Cards 主题：圆角卡片节点'
+  },
+  {
+    value: 'minimal',
+    label: 'Minimal',
+    title: 'Minimal 主题：纯文本与细线'
+  }
+]
+
+const LAYOUT_OPTIONS: readonly {
+  value: MarkmapLayoutName
+  label: string
+  title: string
+}[] = [
+  {
+    value: 'tree',
+    label: 'Tree',
+    title: 'Tree 布局：从左到右的经典树形'
+  },
+  {
+    value: 'two-sided',
+    label: 'Two-sided',
+    title: 'Two-sided 布局：根节点居中，分支向两侧展开'
+  },
+  {
+    value: 'org-chart',
+    label: 'Org chart',
+    title: 'Org chart 布局：自顶向下的组织图'
+  }
+]
+
+const ICON_FULLSCREEN_ENTER = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4'
+const ICON_FULLSCREEN_EXIT = 'M6 2v4H2M10 2v4h4M14 10h-4v4M6 14v-4H2'
+const SVG_NS = 'http://www.w3.org/2000/svg'
 
 function safeDecode(value: string | undefined): string {
   if (!value) return ''
@@ -41,10 +102,24 @@ export const Markmap = defineComponent({
     code: { type: String, required: true },
     /** 画布高度，默认 420px。 */
     height: { type: [Number, String], default: 420 },
-    /** 是否显示缩放 / 折叠工具栏，默认 `true`。 */
+    /** 是否显示缩放 / 级别 / 全屏工具栏与样式选择，默认 `true`。 */
     toolbar: { type: Boolean, default: true },
     /** 初始折叠层级；不传则全部展开。 */
-    foldLevel: { type: Number, default: undefined }
+    foldLevel: { type: Number, default: undefined },
+    /** 节点样式主题，默认 `classic`。 */
+    theme: {
+      type: String as PropType<MarkmapThemeName>,
+      default: 'classic',
+      validator: (value: string) =>
+        THEME_OPTIONS.some(option => option.value === value)
+    },
+    /** 节点排布形状，默认 `tree`。 */
+    layout: {
+      type: String as PropType<MarkmapLayoutName>,
+      default: 'tree',
+      validator: (value: string) =>
+        LAYOUT_OPTIONS.some(option => option.value === value)
+    }
   },
   setup(props) {
     const source = computed(() => safeDecode(props.code))
@@ -53,25 +128,72 @@ export const Markmap = defineComponent({
     )
 
     const svgRef = ref<SVGSVGElement>()
+    const sectionRef = ref<HTMLElement>()
     const toolbarRef = ref<HTMLDivElement>()
-    const theme = ref<ColorScheme>('light')
+    const colorScheme = ref<ColorScheme>('light')
     const ready = ref(false)
     const error = ref('')
+    const isFullscreen = ref(false)
+    const activeTheme = ref<MarkmapThemeName>(props.theme)
+    const activeLayout = ref<MarkmapLayoutName>(props.layout)
 
     let alive = true
     let buildToken = 0
     let instance: MarkmapInstance | undefined
     let controls: Toolbar | undefined
+    let fullscreenButtonEl: HTMLButtonElement | undefined
+    let presets: RenderPresets | undefined
     let observer: MutationObserver | undefined
     let stopWatch: (() => void) | undefined
+    let stopPropsWatch: (() => void) | undefined
+    let fitFrame = 0
+    let opener: HTMLElement | null = null
+    let lockedBodyOverflow: string | undefined
 
     const dispose = () => {
       controls?.destroy()
       controls = undefined
+      fullscreenButtonEl = undefined
       instance?.destroy()
       instance = undefined
+      presets = undefined
       toolbarRef.value?.replaceChildren()
       svgRef.value?.replaceChildren()
+    }
+
+    const updateFullscreenButton = () => {
+      const button = fullscreenButtonEl
+      if (!button) return
+      const label = isFullscreen.value ? '退出全屏' : '全屏预览'
+      button.title = label
+      button.setAttribute('aria-label', label)
+      button.setAttribute('aria-pressed', isFullscreen.value ? 'true' : 'false')
+      button.disabled = !ready.value || !instance
+      button
+        .querySelector<SVGPathElement>('path')
+        ?.setAttribute(
+          'd',
+          isFullscreen.value ? ICON_FULLSCREEN_EXIT : ICON_FULLSCREEN_ENTER
+        )
+    }
+
+    const createFullscreenButton = (
+      doc: Document
+    ): HTMLButtonElement => {
+      const button = doc.createElement('button')
+      button.type = 'button'
+      button.className = 'markmap-diagram__fullscreen'
+
+      const svg = doc.createElementNS(SVG_NS, 'svg')
+      svg.setAttribute('viewBox', '0 0 16 16')
+      svg.setAttribute('aria-hidden', 'true')
+      svg.append(doc.createElementNS(SVG_NS, 'path'))
+      button.append(svg)
+
+      button.addEventListener('click', toggleFullscreen)
+      fullscreenButtonEl = button
+      updateFullscreenButton()
+      return button
     }
 
     const build = async () => {
@@ -84,10 +206,11 @@ export const Markmap = defineComponent({
       dispose()
 
       try {
-        const [{ parse }, { Markmap: MarkmapView }, toolbarModule] =
+        const [{ parse }, { Markmap: MarkmapView }, render, toolbarModule] =
           await Promise.all([
             import('@markmap/parse'),
             import('@markmap/view'),
+            import('@markmap/render'),
             props.toolbar
               ? import('@markmap/toolbar')
               : Promise.resolve(undefined)
@@ -98,24 +221,44 @@ export const Markmap = defineComponent({
         const svg = svgRef.value
         if (!svg) return
 
+        presets = {
+          themes: {
+            classic: render.classicTheme,
+            cards: render.cardsTheme,
+            minimal: render.minimalTheme
+          },
+          layouts: {
+            tree: render.treeLayout,
+            'two-sided': render.twoSidedLayout,
+            'org-chart': render.orgChartLayout
+          }
+        }
+
         const { root } = parse(source.value)
         instance = MarkmapView.create(svg, root, {
-          colorScheme: theme.value,
+          colorScheme: colorScheme.value,
+          theme: presets.themes[activeTheme.value],
+          layout: presets.layouts[activeLayout.value],
           duration: 300,
           foldLevel: props.foldLevel
         })
 
-        if (toolbarModule && toolbarRef.value) {
+        const toolbarRoot = toolbarRef.value
+        if (toolbarModule && toolbarRoot) {
           controls = toolbarModule.createToolbar(instance, {
-            items: ['zoom-in', 'zoom-out', 'fit', 'expand-all']
+            items: ['zoom-in', 'zoom-out', 'fit', 'expand-all', 'fold-level']
           })
-          toolbarRef.value.replaceChildren(controls.element)
+          controls.element.append(
+            createFullscreenButton(instance.element.ownerDocument)
+          )
+          toolbarRoot.replaceChildren(controls.element)
         }
 
         requestAnimationFrame(() => {
           if (!alive || token !== buildToken) return
           instance?.fit()
           ready.value = true
+          updateFullscreenButton()
         })
       } catch (reason) {
         if (alive && token === buildToken) {
@@ -125,12 +268,159 @@ export const Markmap = defineComponent({
       }
     }
 
+    const applyAppearance = (
+      nextTheme: MarkmapThemeName = activeTheme.value,
+      nextLayout: MarkmapLayoutName = activeLayout.value
+    ) => {
+      if (
+        nextTheme === activeTheme.value &&
+        nextLayout === activeLayout.value
+      ) {
+        return
+      }
+
+      activeTheme.value = nextTheme
+      activeLayout.value = nextLayout
+
+      const mm = instance
+      const current = presets
+      if (!mm || !current || !ready.value) return
+
+      mm.setOptions({
+        ...mm.options,
+        colorScheme: colorScheme.value,
+        theme: current.themes[nextTheme],
+        layout: current.layouts[nextLayout]
+      })
+
+      requestAnimationFrame(() => {
+        if (alive && instance === mm) mm.fit()
+      })
+    }
+
+    const scheduleFit = () => {
+      if (typeof requestAnimationFrame === 'undefined') return
+      cancelAnimationFrame(fitFrame)
+      fitFrame = requestAnimationFrame(() => {
+        fitFrame = 0
+        if (alive) instance?.fit()
+      })
+    }
+
+    const lockBodyScroll = () => {
+      if (typeof document === 'undefined' || lockedBodyOverflow !== undefined) {
+        return
+      }
+      lockedBodyOverflow = document.body.style.overflow
+      document.body.style.overflow = 'hidden'
+    }
+
+    const unlockBodyScroll = () => {
+      if (typeof document === 'undefined' || lockedBodyOverflow === undefined) {
+        return
+      }
+      document.body.style.overflow = lockedBodyOverflow
+      lockedBodyOverflow = undefined
+    }
+
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (!isFullscreen.value) return
+
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        exitFullscreen()
+        return
+      }
+
+      if (event.key !== 'Tab') return
+
+      const root = sectionRef.value
+      if (!root) return
+
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), select:not([disabled])'
+        )
+      ).filter(el => el.getClientRects().length > 0)
+
+      if (!focusable.length) {
+        event.preventDefault()
+        root.focus({ preventScroll: true })
+        return
+      }
+
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      const active = document.activeElement
+
+      if (active === root || !root.contains(active)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus({ preventScroll: true })
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault()
+        last.focus({ preventScroll: true })
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first.focus({ preventScroll: true })
+      }
+    }
+
+    const enterFullscreen = () => {
+      if (typeof document === 'undefined' || isFullscreen.value) return
+
+      opener =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null
+      isFullscreen.value = true
+      updateFullscreenButton()
+      lockBodyScroll()
+      document.addEventListener('keydown', handleKeydown, true)
+
+      void nextTick(() => {
+        if (!isFullscreen.value) return
+        sectionRef.value?.focus({ preventScroll: true })
+        scheduleFit()
+      })
+    }
+
+    const exitFullscreen = () => {
+      if (!isFullscreen.value) return
+
+      isFullscreen.value = false
+      updateFullscreenButton()
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('keydown', handleKeydown, true)
+      }
+      unlockBodyScroll()
+
+      const target =
+        opener && opener.isConnected
+          ? opener
+          : (sectionRef.value?.querySelector<HTMLElement>(
+              '.markmap-diagram__fullscreen'
+            ) ?? null)
+      opener = null
+
+      void nextTick(() => {
+        if (isFullscreen.value) return
+        scheduleFit()
+        target?.focus({ preventScroll: true })
+      })
+    }
+
+    const toggleFullscreen = () => {
+      if (isFullscreen.value) exitFullscreen()
+      else enterFullscreen()
+    }
+
     onMounted(() => {
-      theme.value = currentTheme()
+      colorScheme.value = currentTheme()
 
       if (typeof document !== 'undefined') {
         observer = new MutationObserver(() => {
-          theme.value = currentTheme()
+          colorScheme.value = currentTheme()
         })
         observer.observe(document.documentElement, {
           attributes: true,
@@ -143,11 +433,21 @@ export const Markmap = defineComponent({
       stopWatch = watch(
         [
           () => props.code,
-          theme,
+          colorScheme,
           () => props.toolbar,
           () => props.foldLevel
         ],
         () => {
+          if (!props.toolbar && isFullscreen.value) exitFullscreen()
+          void build()
+        }
+      )
+
+      stopPropsWatch = watch(
+        [() => props.theme, () => props.layout],
+        ([theme, layout]) => {
+          activeTheme.value = theme
+          activeLayout.value = layout
           void build()
         }
       )
@@ -156,9 +456,87 @@ export const Markmap = defineComponent({
     onBeforeUnmount(() => {
       alive = false
       stopWatch?.()
+      stopWatch = undefined
+      stopPropsWatch?.()
+      stopPropsWatch = undefined
       observer?.disconnect()
+      observer = undefined
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('keydown', handleKeydown, true)
+      }
+      unlockBodyScroll()
+      if (typeof cancelAnimationFrame !== 'undefined') {
+        cancelAnimationFrame(fitFrame)
+      }
       dispose()
     })
+
+    const renderAppearance = (): VNodeChild => {
+      if (!props.toolbar) return null
+
+      const disabled = !ready.value
+      const group = (
+        ariaLabel: string,
+        label: string,
+        options: readonly {
+          value: string
+          label: string
+          title: string
+        }[],
+        isActive: (value: string) => boolean,
+        onSelect: (value: string) => void
+      ) =>
+        h(
+          'div',
+          {
+            class: 'markmap-diagram__appearance-group',
+            role: 'group',
+            'aria-label': ariaLabel
+          },
+          [
+            h(
+              'span',
+              {
+                class: 'markmap-diagram__appearance-label',
+                'aria-hidden': 'true'
+              },
+              label
+            ),
+            ...options.map(option => {
+              const active = isActive(option.value)
+              return h(
+                'button',
+                {
+                  type: 'button',
+                  class: { 'is-active': active },
+                  title: option.title,
+                  'aria-pressed': active ? 'true' : 'false',
+                  disabled,
+                  onClick: () => onSelect(option.value)
+                },
+                option.label
+              )
+            })
+          ]
+        )
+
+      return h('div', { class: 'markmap-diagram__appearance' }, [
+        group(
+          '节点主题',
+          '主题',
+          THEME_OPTIONS,
+          value => activeTheme.value === value,
+          value => applyAppearance(value as MarkmapThemeName)
+        ),
+        group(
+          '节点形状',
+          '形状',
+          LAYOUT_OPTIONS,
+          value => activeLayout.value === value,
+          value => applyAppearance(undefined, value as MarkmapLayoutName)
+        )
+      ])
+    }
 
     return () => {
       const children: VNodeChild[] = [
@@ -170,9 +548,15 @@ export const Markmap = defineComponent({
         })
       ]
 
+      const appearance = renderAppearance()
+      if (appearance) children.push(appearance)
+
       if (props.toolbar) {
         children.push(
-          h('div', { ref: toolbarRef, class: 'markmap-diagram__toolbar' })
+          h('div', {
+            ref: toolbarRef,
+            class: 'markmap-diagram__toolbar'
+          })
         )
       }
 
@@ -190,19 +574,39 @@ export const Markmap = defineComponent({
         )
       }
 
-      return h(
+      const section = h(
         'section',
-        { class: 'markmap-diagram', 'aria-label': 'Markmap 思维导图' },
+        {
+          ref: sectionRef,
+          class: [
+            'markmap-diagram',
+            { 'markmap-diagram--fullscreen': isFullscreen.value }
+          ],
+          role: isFullscreen.value ? 'dialog' : undefined,
+          'aria-modal': isFullscreen.value ? 'true' : undefined,
+          'aria-label': isFullscreen.value
+            ? 'Markmap 思维导图全屏预览'
+            : 'Markmap 思维导图',
+          tabindex: isFullscreen.value ? -1 : undefined
+        },
         [
           h(
             'div',
             {
               class: 'markmap-diagram__stage',
-              style: { height: heightStyle.value }
+              style: {
+                height: isFullscreen.value ? '100%' : heightStyle.value
+              }
             },
             children
           )
         ]
+      )
+
+      return h(
+        Teleport,
+        { to: 'body', disabled: !isFullscreen.value },
+        [section]
       )
     }
   }
