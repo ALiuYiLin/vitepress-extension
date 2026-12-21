@@ -1,6 +1,6 @@
 {
   "name": "@vitepress-extension/markmap",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "VitePress 的 :::markmap 思维导图块：可缩放、可折叠、跟随明暗主题",
   "type": "module",
   "license": "MIT",
